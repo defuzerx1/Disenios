@@ -44,7 +44,7 @@ let state = {
     historyWeekOffset: 0
 };
 let activeClientDetailId = null;
-let pendingDeleteClientId = null;
+let pendingDelete = null; // { type: 'client' | 'transaction', id: string }
 
 function getClientColor(colorId) {
     return CLIENT_COLORS.find(c => c.id === colorId) || CLIENT_COLORS[0];
@@ -119,15 +119,30 @@ function showToast(msg) {
     window._toastTimer = setTimeout(() => el.classList.add('hidden'), 2400);
 }
 
+function isDesignCompleted(tx) {
+    return (tx.status || 'completed') === 'completed';
+}
+
+function getTxAmountForBalance(tx) {
+    const amt = Number(tx.amount || 0);
+    if (tx.type === 'payment') return -amt;
+    if (tx.type === 'debt') return isDesignCompleted(tx) ? amt : 0;
+    return 0;
+}
+
 function getClientStats(clientId) {
-    let billed = 0, paid = 0;
+    let billed = 0, paid = 0, inProgress = 0;
     state.transactions.forEach(t => {
         if (t.clientId === clientId) {
-            if (t.type === 'debt') billed += Number(t.amount || 0);
-            if (t.type === 'payment') paid += Number(t.amount || 0);
+            const amt = Number(t.amount || 0);
+            if (t.type === 'debt') {
+                if (isDesignCompleted(t)) billed += amt;
+                else inProgress += amt;
+            }
+            if (t.type === 'payment') paid += amt;
         }
     });
-    return { billed, paid, pending: billed - paid };
+    return { billed, paid, inProgress, pending: billed - paid };
 }
 
 // Modales
@@ -165,8 +180,9 @@ function renderAll() {
 function renderHome() {
     let totalBilled = 0, totalPaid = 0;
     state.transactions.forEach(t => {
-        if (t.type === 'debt') totalBilled += Number(t.amount || 0);
-        if (t.type === 'payment') totalPaid += Number(t.amount || 0);
+        const amt = Number(t.amount || 0);
+        if (t.type === 'debt' && isDesignCompleted(t)) totalBilled += amt;
+        if (t.type === 'payment') totalPaid += amt;
     });
     const totalPending = totalBilled - totalPaid;
 
@@ -349,10 +365,9 @@ window.renderHistory = function() {
         const txDate = parseDateLocal(t.date);
         const amt = Number(t.amount || 0);
         if (txDate < start) {
-            if (t.type === 'debt') carryBalance += amt;
-            if (t.type === 'payment') carryBalance -= amt;
+            carryBalance += getTxAmountForBalance(t);
         } else if (txDate >= start && txDate <= end) {
-            if (t.type === 'debt') weekBilled += amt;
+            if (t.type === 'debt' && isDesignCompleted(t)) weekBilled += amt;
             if (t.type === 'payment') weekPaid += amt;
             weekTx.push(t);
         }
@@ -410,29 +425,37 @@ window.renderHistory = function() {
 
     container.innerHTML = list.map(t => {
         const isDebt = t.type === 'debt';
+        const completed = isDesignCompleted(t);
         const cObj = clientMap[t.clientId];
         const cName = cObj ? cObj.name : 'Cliente eliminado';
         const col = cObj ? getClientColor(cObj.color) : null;
         const badgeClass = col ? `${col.bg} ${col.text}` : 'bg-slate-700 text-slate-300';
+        const statusBtn = isDebt
+            ? `<button type="button" onclick="event.stopPropagation(); toggleDesignStatus('${t.id}')" class="px-1.5 py-0.5 rounded-md text-[10px] font-semibold border transition ${completed ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30' : 'bg-amber-500/15 text-amber-300 border-amber-500/30'}" title="Cambiar estado">${completed ? 'Finalizado' : 'En proceso'}</button>`
+            : `<span class="px-1.5 py-0.5 rounded-md text-[10px] font-medium bg-emerald-500/10 text-emerald-400">Pago Móvil</span>`;
+        const amountClass = !isDebt
+            ? 'text-emerald-400'
+            : (completed ? 'text-cyan-400' : 'text-amber-300/80');
         return `
-            <div class="flex items-center justify-between p-3.5 rounded-2xl bg-slate-800 border border-slate-700/60">
-                <div class="min-w-0 pr-3">
-                    <div class="flex items-center gap-2">
-                        <span class="w-2 h-2 rounded-full ${isDebt ? 'bg-cyan-400' : 'bg-emerald-400'} shrink-0"></span>
-                        <p class="text-sm font-semibold text-white truncate">${escapeHtml(isDebt ? t.title : 'Abono recibido')}</p>
+            <div class="flex items-center justify-between px-3 py-2 rounded-xl bg-slate-800 border border-slate-700/60">
+                <div class="min-w-0 pr-2">
+                    <div class="flex items-center gap-1.5">
+                        <span class="w-2 h-2 rounded-full ${isDebt ? (completed ? 'bg-cyan-400' : 'bg-amber-400') : 'bg-emerald-400'} shrink-0"></span>
+                        <p class="text-xs font-semibold text-white truncate">${escapeHtml(isDebt ? t.title : 'Abono')}${isDebt && t.qty ? ` <span class="text-slate-400 font-normal">x${t.qty}</span>` : ''}</p>
+                        ${statusBtn}
                     </div>
-                    <div class="flex items-center gap-1.5 mt-1">
-                        <span class="px-1.5 py-0.5 rounded-md text-[10px] font-medium ${badgeClass} truncate max-w-[130px] shrink-0">${escapeHtml(cName)}</span>
-                        ${t.note ? `<span class="text-[11px] text-slate-400 truncate">${escapeHtml(t.note)}</span>` : ''}
+                    <div class="flex items-center gap-1.5 mt-0.5">
+                        <span class="px-1.5 py-0.5 rounded text-[10px] font-medium ${badgeClass} truncate max-w-[125px] shrink-0">${escapeHtml(cName)}</span>
+                        ${isDebt && t.note ? `<span class="text-[10px] text-slate-400 truncate">${escapeHtml(t.note)}</span>` : ''}
                     </div>
                 </div>
-                <div class="flex items-center gap-2 shrink-0">
+                <div class="flex items-center gap-1.5 shrink-0">
                     <div class="text-right">
-                        <span class="text-sm font-bold block leading-tight ${isDebt ? 'text-cyan-400' : 'text-emerald-400'}">${isDebt ? '+' : '-'}${formatUSD(t.amount)}</span>
-                        <span class="text-[10px] text-slate-400 block mt-0.5">${t.date}</span>
+                        <span class="text-xs font-bold block leading-tight ${amountClass}">${isDebt ? '+' : '-'}${formatUSD(t.amount)}</span>
+                        <span class="text-[10px] text-slate-400 block">${t.date}</span>
                     </div>
-                    <button type="button" onclick="deleteTransaction('${t.id}')" class="p-1.5 text-slate-500 hover:text-rose-400" title="Borrar">
-                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
+                    <button type="button" onclick="askDeleteTransaction('${t.id}')" class="p-1 text-slate-500 hover:text-rose-400" title="Borrar">
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
                     </button>
                 </div>
             </div>
@@ -469,14 +492,21 @@ window.openClientDetail = function(clientId) {
     } else {
         txContainer.innerHTML = txList.map(t => {
             const isDebt = t.type === 'debt';
+            const completed = isDesignCompleted(t);
             const qtyLabel = isDebt && t.qty ? ` <span class="text-cyan-400 font-bold">x${t.qty}</span>` : '';
+            const statusBadge = isDebt
+                ? `<button type="button" onclick="toggleDesignStatus('${t.id}')" class="ml-1.5 px-1.5 py-0.5 rounded text-[9px] font-semibold border ${completed ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30' : 'bg-amber-500/15 text-amber-300 border-amber-500/30'}">${completed ? 'Finalizado' : 'En proceso'}</button>`
+                : `<span class="ml-1.5 px-1.5 py-0.5 rounded text-[9px] font-medium bg-emerald-500/10 text-emerald-400">Pago Móvil</span>`;
             return `
-                <div class="flex items-center justify-between p-3 rounded-xl bg-slate-800/80 border border-slate-700/50">
+                <div class="flex items-center justify-between p-2.5 rounded-xl bg-slate-800/80 border border-slate-700/50">
                     <div class="min-w-0 pr-2">
-                        <p class="text-xs font-semibold text-white truncate">${escapeHtml(isDebt ? t.title : 'Abono')}${qtyLabel}</p>
-                        <p class="text-[10px] text-slate-400">${t.date}${t.note ? ' · ' + escapeHtml(t.note) : ''}</p>
+                        <div class="flex items-center flex-wrap gap-1">
+                            <p class="text-xs font-semibold text-white truncate">${escapeHtml(isDebt ? t.title : 'Abono')}${qtyLabel}</p>
+                            ${statusBadge}
+                        </div>
+                        <p class="text-[10px] text-slate-400">${t.date}${isDebt && t.note ? ' · ' + escapeHtml(t.note) : ''}</p>
                     </div>
-                    <span class="text-xs font-bold ${isDebt ? 'text-cyan-400' : 'text-emerald-400'} shrink-0">${isDebt ? '+' : '-'}${formatUSD(t.amount)}</span>
+                    <span class="text-xs font-bold ${isDebt ? (completed ? 'text-cyan-400' : 'text-amber-300/80') : 'text-emerald-400'} shrink-0">${isDebt ? '+' : '-'}${formatUSD(t.amount)}</span>
                 </div>
             `;
         }).join('');
@@ -540,23 +570,62 @@ window.saveClient = function(e) {
 window.askDeleteClient = function(clientId) {
     const client = state.clients.find(c => c.id === clientId);
     if (!client) return;
-    pendingDeleteClientId = clientId;
+    pendingDelete = { type: 'client', id: clientId };
+    document.getElementById('confirmDeleteTitle').textContent = 'Eliminar cliente';
     document.getElementById('confirmDeleteMessage').textContent = `¿Eliminar a "${client.name}" y todos sus movimientos asociados?`;
     document.getElementById('confirmDeleteModal').classList.remove('hidden');
 };
 
-function confirmDeleteClient() {
-    if (!pendingDeleteClientId) return;
-    const clientId = pendingDeleteClientId;
-    const client = state.clients.find(c => c.id === clientId);
-    state.clients = state.clients.filter(c => c.id !== clientId);
-    state.transactions = state.transactions.filter(t => t.clientId !== clientId);
-    pendingDeleteClientId = null;
+window.askDeleteTransaction = function(txId) {
+    const tx = state.transactions.find(t => t.id === txId);
+    if (!tx) return;
+    pendingDelete = { type: 'transaction', id: txId };
+    const label = tx.type === 'debt' ? (tx.title || 'Diseño') : 'Abono';
+    document.getElementById('confirmDeleteTitle').textContent = 'Eliminar movimiento';
+    document.getElementById('confirmDeleteMessage').textContent = `¿Seguro que deseas eliminar "${label}" (${formatUSD(tx.amount)})?`;
+    document.getElementById('confirmDeleteModal').classList.remove('hidden');
+};
+
+window.toggleDesignStatus = function(txId) {
+    const idx = state.transactions.findIndex(t => t.id === txId);
+    if (idx < 0) return;
+    const current = isDesignCompleted(state.transactions[idx]);
+    state.transactions[idx] = {
+        ...state.transactions[idx],
+        status: current ? 'in_progress' : 'completed'
+    };
     saveState();
-    closeModal('confirmDeleteModal');
-    closeModal('clientDetailModal');
     renderAll();
-    showToast(`Cliente "${client ? client.name : ''}" eliminado`);
+    if (activeClientDetailId && !document.getElementById('clientDetailModal').classList.contains('hidden')) {
+        openClientDetail(activeClientDetailId);
+    }
+    showToast(current ? 'Marcado como En proceso' : 'Marcado como Finalizado');
+};
+
+function confirmDeleteAction() {
+    if (!pendingDelete) return;
+    const { type, id } = pendingDelete;
+    pendingDelete = null;
+
+    if (type === 'client') {
+        const client = state.clients.find(c => c.id === id);
+        state.clients = state.clients.filter(c => c.id !== id);
+        state.transactions = state.transactions.filter(t => t.clientId !== id);
+        saveState();
+        closeModal('confirmDeleteModal');
+        closeModal('clientDetailModal');
+        renderAll();
+        showToast(`Cliente "${client ? client.name : ''}" eliminado`);
+    } else if (type === 'transaction') {
+        state.transactions = state.transactions.filter(x => x.id !== id);
+        saveState();
+        closeModal('confirmDeleteModal');
+        renderAll();
+        if (activeClientDetailId && !document.getElementById('clientDetailModal').classList.contains('hidden')) {
+            openClientDetail(activeClientDetailId);
+        }
+        showToast('Movimiento eliminado');
+    }
 }
 
 // Deudas / Diseños
@@ -579,6 +648,8 @@ window.openDebtModal = function(preselectedClientId) {
     pSelect.innerHTML = state.products.map(p => `<option value="${p.id}" data-price="${p.price}">${escapeHtml(p.name)} (${formatUSD(p.price)})</option>`).join('');
 
     document.getElementById('debtQty').value = 1;
+    const statusEl = document.getElementById('debtStatus');
+    if (statusEl) statusEl.value = 'in_progress';
     document.getElementById('debtNote').value = '';
     updateDebtPrice();
     document.getElementById('debtModal').classList.remove('hidden');
@@ -600,11 +671,14 @@ window.saveDebt = function(e) {
     const total = Math.max(0, Number(document.getElementById('debtTotal').value || 0));
     const note = document.getElementById('debtNote').value.trim();
 
+    const statusEl = document.getElementById('debtStatus');
+    const status = statusEl ? statusEl.value : 'in_progress';
     state.transactions.push({
         id: 't_' + Date.now(),
         date: new Date().toISOString().split('T')[0],
         clientId,
         type: 'debt',
+        status,
         title: product ? product.name : 'Diseño personalizado',
         qty,
         amount: total,
@@ -628,7 +702,6 @@ window.openPaymentModal = function(preselectedClientId) {
     if (preselectedClientId) cSelect.value = preselectedClientId;
 
     document.getElementById('paymentAmount').value = '';
-    document.getElementById('paymentNote').value = '';
     document.getElementById('paymentModal').classList.remove('hidden');
 };
 
@@ -636,7 +709,6 @@ window.savePayment = function(e) {
     e.preventDefault();
     const clientId = document.getElementById('paymentClientSelect').value;
     const amount = Math.max(0.01, Number(document.getElementById('paymentAmount').value || 0));
-    const note = document.getElementById('paymentNote').value.trim();
 
     state.transactions.push({
         id: 't_' + Date.now(),
@@ -646,7 +718,7 @@ window.savePayment = function(e) {
         title: 'Abono',
         qty: 1,
         amount,
-        note
+        note: 'Pago Móvil'
     });
     saveState();
     closeModal('paymentModal');
@@ -795,7 +867,7 @@ window.copyAppsScript = function() {
 
 document.addEventListener('DOMContentLoaded', function() {
     const confirmBtn = document.getElementById('confirmDeleteActionBtn');
-    if (confirmBtn) confirmBtn.addEventListener('click', confirmDeleteClient);
+    if (confirmBtn) confirmBtn.addEventListener('click', confirmDeleteAction);
 
     loadState();
     renderAll();
