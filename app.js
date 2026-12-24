@@ -177,6 +177,11 @@ function renderAll() {
     renderHistory();
 }
 
+window.scrollToInProgressDesigns = function() {
+    const section = document.getElementById('homeInProgressSection');
+    if (section) section.scrollIntoView({ behavior: 'smooth', block: 'start' });
+};
+
 function renderHome() {
     let totalBilled = 0, totalPaid = 0;
     state.transactions.forEach(t => {
@@ -195,7 +200,61 @@ function renderHome() {
         .filter(c => c.pending > 0.009)
         .sort((a, b) => b.pending - a.pending);
 
-    document.getElementById('pendingClientsBadge').textContent = `${pendingClients.length} pendiente${pendingClients.length === 1 ? '' : 's'}`;
+    // Diseños en proceso (prioridad FIFO: los que se encargaron primero)
+    const inProgressDesigns = state.transactions
+        .map((t, idx) => ({ tx: t, idx }))
+        .filter(({ tx }) => tx.type === 'debt' && !isDesignCompleted(tx))
+        .sort((a, b) => {
+            const da = parseDateLocal(a.tx.date).getTime();
+            const db = parseDateLocal(b.tx.date).getTime();
+            if (da !== db) return da - db;
+            return a.idx - b.idx;
+        })
+        .map(({ tx }) => tx);
+
+    const pendingDesignsBadge = document.getElementById('pendingDesignsBadge');
+    if (pendingDesignsBadge) {
+        pendingDesignsBadge.textContent = `${inProgressDesigns.length} pendiente${inProgressDesigns.length === 1 ? '' : 's'}`;
+    }
+
+    const uncollectedBadge = document.getElementById('uncollectedBadge');
+    if (uncollectedBadge) {
+        uncollectedBadge.textContent = `${pendingClients.length} por cobrar`;
+    }
+
+    const inProgressCountEl = document.getElementById('homeInProgressCount');
+    if (inProgressCountEl) {
+        inProgressCountEl.textContent = `${inProgressDesigns.length} tarea${inProgressDesigns.length === 1 ? '' : 's'}`;
+    }
+
+    const inProgressContainer = document.getElementById('homeInProgressList');
+    if (inProgressContainer) {
+        if (inProgressDesigns.length === 0) {
+            inProgressContainer.innerHTML = `<div class="rounded-2xl bg-slate-800/50 border border-slate-800 p-4 text-center text-xs text-slate-400">No hay diseños en proceso por hacer.</div>`;
+        } else {
+            const clientMap = Object.fromEntries(state.clients.map(c => [c.id, c]));
+            inProgressContainer.innerHTML = inProgressDesigns.map((t, i) => {
+                const cObj = clientMap[t.clientId];
+                const cName = cObj ? cObj.name : 'Cliente eliminado';
+                const col = cObj ? getClientColor(cObj.color) : CLIENT_COLORS[0];
+                return `
+                    <div class="flex items-center justify-between px-3.5 py-2.5 rounded-2xl bg-slate-800 border border-slate-700/60 border-l-4 ${col.border}">
+                        <div class="min-w-0 pr-3">
+                            <div class="flex items-center gap-2">
+                                <span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/25 shrink-0">#${i + 1}</span>
+                                <p class="text-xs font-semibold text-white truncate">${escapeHtml(t.title || 'Diseño')}${t.qty > 1 ? ` <span class="text-slate-400 font-normal">x${t.qty}</span>` : ''}</p>
+                            </div>
+                            <p class="text-[11px] text-slate-400 truncate mt-0.5">${escapeHtml(cName)} · ${t.date}</p>
+                        </div>
+                        <div class="flex items-center gap-2 shrink-0">
+                            <span class="text-xs font-bold text-amber-300">${formatUSD(t.amount)}</span>
+                            <button type="button" onclick="event.stopPropagation(); toggleDesignStatus('${t.id}')" class="px-2 py-1 rounded-lg text-[10px] font-semibold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 hover:bg-emerald-500/25 transition" title="Marcar como finalizado">Finalizar</button>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+    }
 
     const container = document.getElementById('homePendingList');
     if (pendingClients.length === 0) {
