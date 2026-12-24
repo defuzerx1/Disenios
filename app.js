@@ -418,6 +418,8 @@ window.renderHistory = function() {
     let carryBalance = 0; // > 0 deuda pendiente, < 0 saldo a favor / abono adelantado
     let weekBilled = 0;
     let weekPaid = 0;
+    let weekCompletedCount = 0;
+    let weekCompletedUnits = 0;
     const weekTx = [];
 
     state.transactions.forEach(t => {
@@ -426,7 +428,11 @@ window.renderHistory = function() {
         if (txDate < start) {
             carryBalance += getTxAmountForBalance(t);
         } else if (txDate >= start && txDate <= end) {
-            if (t.type === 'debt' && isDesignCompleted(t)) weekBilled += amt;
+            if (t.type === 'debt' && isDesignCompleted(t)) {
+                weekBilled += amt;
+                weekCompletedCount += 1;
+                weekCompletedUnits += Math.max(1, Number(t.qty || 1));
+            }
             if (t.type === 'payment') weekPaid += amt;
             weekTx.push(t);
         }
@@ -468,6 +474,13 @@ window.renderHistory = function() {
 
     document.getElementById('weekBilled').textContent = formatUSD(weekBilled);
     document.getElementById('weekPaid').textContent = formatUSD(weekPaid);
+    const weekCountEl = document.getElementById('weekCompletedCount');
+    if (weekCountEl) {
+        const pedidosTxt = `${weekCompletedCount} pedido${weekCompletedCount === 1 ? '' : 's'}`;
+        weekCountEl.textContent = weekCompletedUnits !== weekCompletedCount
+            ? `${pedidosTxt} (${weekCompletedUnits} uds)`
+            : pedidosTxt;
+    }
 
     const list = [...weekTx].reverse().filter(t => {
         if (state.historyFilter !== 'all' && t.type !== state.historyFilter) return false;
