@@ -154,23 +154,28 @@
                     </button>
                 </div>
 
-                <!-- Balance de arrastre semanal -->
-                <div class="grid grid-cols-2 gap-2 pt-2.5 border-t border-slate-700/60">
+                <!-- Balance de arrastre semanal y ganancias -->
+                <div class="grid grid-cols-3 gap-2 pt-2.5 border-t border-slate-700/60">
                     <div class="rounded-xl bg-slate-900/70 border border-slate-700/50 p-2.5">
-                        <span class="text-[10px] text-slate-400 block">Restante semana anterior</span>
+                        <span class="text-[10px] text-slate-400 block leading-tight">Restante sem. ant.</span>
                         <span id="weekCarryAmount" class="text-sm font-bold text-slate-200">$0.00</span>
                         <span id="weekCarryLabel" class="text-[10px] text-slate-400 block">Al día</span>
                     </div>
                     <div class="rounded-xl bg-slate-900/70 border border-slate-700/50 p-2.5">
-                        <span class="text-[10px] text-slate-400 block">Balance cierre semanal</span>
+                        <span class="text-[10px] text-slate-400 block leading-tight">Balance cierre sem.</span>
                         <span id="weekFinalAmount" class="text-sm font-bold text-slate-200">$0.00</span>
                         <span id="weekFinalLabel" class="text-[10px] text-slate-400 block">Al día</span>
+                    </div>
+                    <div class="rounded-xl bg-emerald-950/40 border border-emerald-500/30 p-2.5">
+                        <span class="text-[10px] text-emerald-300/80 block leading-tight">Ganancias totales</span>
+                        <span id="weekPaid" class="text-sm font-bold text-emerald-400">$0.00</span>
+                        <span class="text-[10px] text-emerald-400/70 block">Depositado</span>
                     </div>
                 </div>
 
                 <div class="flex items-center justify-between text-[11px] px-1">
-                    <span class="text-slate-400">Diseños semana: <b id="weekBilled" class="text-cyan-400">$0.00</b></span>
-                    <span class="text-slate-400">Abonos semana: <b id="weekPaid" class="text-emerald-400">$0.00</b></span>
+                    <span class="text-slate-400">Diseños hechos esta semana: <b id="weekCompletedCount" class="text-white">0 pedidos</b></span>
+                    <b id="weekBilled" class="text-cyan-400">$0.00</b>
                 </div>
             </div>
 
