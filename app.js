@@ -535,12 +535,13 @@ window.renderHistory = function() {
         const amountClass = !isDebt
             ? 'text-emerald-400'
             : (completed ? 'text-cyan-400' : 'text-amber-300/80');
+        const qtyBadge = isDebt && t.qty > 1 ? ` <span class="tx-qty-badge">x${t.qty}</span>` : '';
         return `
             <div class="flex items-center justify-between px-3 py-2 rounded-xl bg-slate-800 border border-slate-700/60">
                 <div class="min-w-0 pr-2">
                     <div class="flex items-center gap-1.5">
                         <span class="w-2 h-2 rounded-full ${isDebt ? (completed ? 'bg-cyan-400' : 'bg-amber-400') : 'bg-emerald-400'} shrink-0"></span>
-                        <p class="text-xs font-semibold text-white truncate">${escapeHtml(isDebt ? t.title : 'Abono')}${isDebt && t.qty ? ` <span class="text-slate-400 font-normal">x${t.qty}</span>` : ''}</p>
+                        <p class="tx-desc ${isDebt ? 'tx-desc--debt' : 'tx-desc--payment'} truncate">${escapeHtml(isDebt ? t.title : 'Abono')}${qtyBadge}</p>
                         ${statusBtn}
                     </div>
                     <div class="flex items-center gap-1.5 mt-0.5">
@@ -592,7 +593,7 @@ window.openClientDetail = function(clientId) {
         txContainer.innerHTML = txList.map(t => {
             const isDebt = t.type === 'debt';
             const completed = isDesignCompleted(t);
-            const qtyLabel = isDebt && t.qty ? ` <span class="text-cyan-400 font-bold">x${t.qty}</span>` : '';
+            const qtyLabel = isDebt && t.qty > 1 ? ` <span class="tx-qty-badge">x${t.qty}</span>` : '';
             const statusBadge = isDebt
                 ? `<button type="button" onclick="toggleDesignStatus('${t.id}')" class="ml-1.5 px-1.5 py-0.5 rounded text-[9px] font-semibold border ${completed ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30' : 'bg-amber-500/15 text-amber-300 border-amber-500/30'}">${completed ? 'Finalizado' : 'En proceso'}</button>`
                 : `<span class="ml-1.5 px-1.5 py-0.5 rounded text-[9px] font-medium bg-emerald-500/10 text-emerald-400">Pago Móvil</span>`;
@@ -600,7 +601,7 @@ window.openClientDetail = function(clientId) {
                 <div class="flex items-center justify-between p-2.5 rounded-xl bg-slate-800/80 border border-slate-700/50">
                     <div class="min-w-0 pr-2">
                         <div class="flex items-center flex-wrap gap-1">
-                            <p class="text-xs font-semibold text-white truncate">${escapeHtml(isDebt ? t.title : 'Abono')}${qtyLabel}</p>
+                            <p class="tx-desc ${isDebt ? 'tx-desc--debt' : 'tx-desc--payment'} truncate">${escapeHtml(isDebt ? t.title : 'Abono')}${qtyLabel}</p>
                             ${statusBadge}
                         </div>
                         <p class="text-[10px] text-slate-400">${t.date}${isDebt && t.note ? ' · ' + escapeHtml(t.note) : ''}</p>
