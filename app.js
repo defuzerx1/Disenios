@@ -91,13 +91,40 @@ function loadState() {
     if (urlInput) urlInput.value = state.sheetsUrl;
 }
 
-function saveState() {
-    safeStorageSet(JSON.stringify({
+let _firebaseSyncTimer = null;
+
+function getStateSnapshot() {
+    return {
         clients: state.clients,
         products: state.products,
         transactions: state.transactions,
         sheetsUrl: state.sheetsUrl
-    }));
+    };
+}
+
+window.getAppStateSnapshot = getStateSnapshot;
+
+window.applyRemoteState = function(remoteData) {
+    if (!remoteData || typeof remoteData !== 'object') return;
+    if (Array.isArray(remoteData.clients)) state.clients = remoteData.clients;
+    if (Array.isArray(remoteData.products)) state.products = remoteData.products;
+    if (Array.isArray(remoteData.transactions)) state.transactions = remoteData.transactions;
+    safeStorageSet(JSON.stringify(getStateSnapshot()));
+    renderAll();
+};
+
+function scheduleFirebaseSync() {
+    clearTimeout(_firebaseSyncTimer);
+    _firebaseSyncTimer = setTimeout(() => {
+        if (typeof window.syncWithFirebase === 'function') {
+            window.syncWithFirebase();
+        }
+    }, 600);
+}
+
+function saveState() {
+    safeStorageSet(JSON.stringify(getStateSnapshot()));
+    scheduleFirebaseSync();
 }
 
 function formatUSD(num) {
