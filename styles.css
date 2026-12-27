@@ -45,6 +45,10 @@ body {
     color: #f8fafc;
 }
 
+.tx-desc--title-white {
+    color: #ffffff;
+}
+
 .tx-desc--debt {
     color: #38bdf8;
 }
@@ -65,4 +69,11 @@ body {
     color: #38bdf8;
     background-color: rgba(56, 189, 248, 0.14);
     border: 1px solid rgba(56, 189, 248, 0.32);
+}
+
+.tx-client-highlight {
+    color: #DBA8FF;
+    font-size: 0.75rem;
+    font-weight: 700;
+    line-height: 1.25;
 }
