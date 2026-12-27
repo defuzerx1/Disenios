@@ -1,7 +1,8 @@
-const CACHE_NAME = 'registro-disenos-v3-firebase';
+const CACHE_NAME = 'registro-disenos-v4-firebase';
 const ASSETS = [
   './',
   './index.html',
+  './manifest.json',
   './styles.css',
   './app.js',
   './firebase-auth.js',
@@ -11,7 +12,18 @@ const ASSETS = [
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(ASSETS))
+    caches.open(CACHE_NAME).then(async (cache) => {
+      for (const asset of ASSETS) {
+        try {
+          const res = await fetch(asset, { cache: 'no-cache' });
+          if (res.ok) {
+            await cache.put(asset, res);
+          }
+        } catch (_) {
+          // Ignora archivos opcionales faltantes para no bloquear la instalación
+        }
+      }
+    })
   );
   self.skipWaiting();
 });
@@ -41,8 +53,10 @@ self.addEventListener('fetch', (event) => {
     caches.match(req).then((cached) => {
       if (cached) return cached;
       return fetch(req).then((res) => {
-        const copy = res.clone();
-        caches.open(CACHE_NAME).then((cache) => cache.put(req, copy));
+        if (res && res.ok) {
+          const copy = res.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(req, copy));
+        }
         return res;
       });
     })
