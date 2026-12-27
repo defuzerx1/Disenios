@@ -1,4 +1,4 @@
-const CACHE_NAME = 'registro-disenos-v4-firebase';
+const CACHE_NAME = 'registro-disenos-v4.1-firebase';
 const ASSETS = [
   './',
   './index.html',
